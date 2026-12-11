@@ -39,6 +39,13 @@ function repository() {
     join(root, 'bin', 'gh'),
     `#!/bin/sh
 echo "$@" >> "$GH_LOG"
+if [ "$1 $2" = "pr create" ]; then
+  [ ! -f "$GH_LOG.fail-pr" ] || { rm "$GH_LOG.fail-pr"; echo "pr create failed" >&2; exit 1; }
+  touch "$GH_LOG.pr"
+fi
+if [ "$1 $2" = "pr list" ]; then
+  if [ -f "$GH_LOG.pr" ]; then echo 1; else echo 0; fi
+fi
 if [ "$1 $2" = "release view" ]; then
   grep -q "^release create $3 " "$GH_LOG" && exit 0
   echo "release not found" >&2
@@ -65,7 +72,8 @@ fi
     spawnSync('/bin/bash', ['release.bash', ...args], { cwd: work, env, encoding: 'utf8' });
   const ghLog = () => (existsSync(env.GH_LOG) ? readFileSync(env.GH_LOG, 'utf8') : '');
   const origin = (...args) => git('--git-dir', join(root, 'origin.git'), ...args);
-  return { git, commit, feature, release, ghLog, origin };
+  const failNextPr = () => writeFileSync(`${env.GH_LOG}.fail-pr`, '');
+  return { git, commit, feature, release, ghLog, origin, failNextPr };
 }
 
 const record = (repo, ...extra) => repo.release('--commit', repo.feature, '--version', '1.1.0', '--yes', ...extra);
@@ -130,6 +138,30 @@ describe('release.bash', () => {
     repo.git('push', '-q', 'origin', 'refs/tags/1.1.0');
     expect(record(repo).status).toBe(0);
     expect(repo.ghLog()).toContain('release create 1.1.0');
+  });
+
+  it('opens the missing pull request when run again after it failed', () => {
+    const repo = repository();
+    repo.failNextPr();
+    expect(record(repo).status).toBe(1);
+    const retry = record(repo);
+    expect(retry.status, retry.stderr).toBe(0);
+    expect(repo.ghLog().match(/^pr create/gm)).toHaveLength(2);
+    expect(repo.ghLog().match(/^release create/gm)).toHaveLength(1);
+  });
+
+  it('writes the changelog entry for a tag that has no release or pull request', () => {
+    const repo = repository();
+    repo.git('tag', '1.1.0', repo.feature);
+    repo.git('push', '-q', 'origin', 'refs/tags/1.1.0');
+    expect(record(repo).status).toBe(0);
+    expect(repo.origin('show', 'release/1.1.0:CHANGELOG.md')).toContain('shiny thing');
+  });
+
+  it('refuses a version that is not higher than the last release', () => {
+    const repo = repository();
+    expect(repo.release('--commit', repo.feature, '--version', '0.9.0', '--yes').status).toBe(1);
+    expect(repo.origin('tag', '--list')).toBe('1.0.4');
   });
 
   it('exits 2 without a version', () => {

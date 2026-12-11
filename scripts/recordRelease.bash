@@ -12,7 +12,7 @@ set -euo pipefail
 REPO=wink-travel/wink-elements
 URL="${RECORD_REPO_URL:-https://github.com/$REPO.git}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RETRY="the package is published, but the release was not recorded. Fix the cause and deploy the same release to Production again."
+RETRY="the package is published, but the release was not recorded. Fix the cause and, if no newer release has been promoted since (redeploying would move latest back), deploy the same release to Production again."
 
 fail() {
   echo "FAIL: $*" >&2

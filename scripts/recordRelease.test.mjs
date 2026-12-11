@@ -59,5 +59,6 @@ describe('recordRelease.bash', () => {
     const result = bundle().record({ GH_TOKEN: '' });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('published, but the release was not recorded');
+    expect(result.stderr).toContain('no newer release');
   });
 });

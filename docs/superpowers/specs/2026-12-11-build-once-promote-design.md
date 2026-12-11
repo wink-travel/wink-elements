@@ -50,7 +50,7 @@ Polls `master`; fails on any other branch. Checkout, `npm ci`, typecheck, test, 
 | Publishes | the candidate, tag `next` | `X.Y.Z`, tag `latest` |
 | Version already on npm, same contents | succeeds, publishes nothing | points `latest` at it, then records (retry and rollback) |
 | Version already on npm, different contents | fails | fails: build again after the last release was recorded |
-| New version lower than `latest` | n/a | fails |
+| New version lower than any published release | n/a | fails |
 | No `X.Y.Z` package in the release | n/a | fails: nothing to release |
 
 Rollback is deploying an earlier release to `Production`: it only moves `latest`. It reaches releases made by
@@ -61,7 +61,7 @@ this deployment, not 1.0.4 or older.
 As in `supplier-gateway`: after publishing, a bundled `recordRelease.bash` clones `master` and runs its
 `release.bash --commit <sha> --version <X.Y.Z> --yes`. `release.bash` no longer publishes anything. It tags
 that commit `X.Y.Z`, creates the GitHub release and opens a pull request with `package.json` and
-`CHANGELOG.md`. Running it again for a recorded release does nothing, or creates a missing GitHub release.
+`CHANGELOG.md`. Running it again creates only what is missing (the GitHub release, the pull request), or nothing.
 A person can run it by hand, with `--dry-run` first. If recording fails, the deployment is marked failed but
 the package is already published: fix and redeploy.
 

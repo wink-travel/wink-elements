@@ -26,7 +26,7 @@ What `Production` does with a release:
 | `X.Y.Z` not on npm, higher than `latest` | published as `latest`, recorded |
 | `X.Y.Z` already published by this build | `latest` points at it (retry, rollback) |
 | `X.Y.Z` already published by another build | fails |
-| `X.Y.Z` not on npm and lower than `latest` | fails |
+| `X.Y.Z` not on npm and lower than any published release | fails |
 | No releasable commit since the last release | fails: nothing to release |
 
 - **Rollback:** deploy an earlier release to `Production`. It only moves `latest`. It cannot reach 1.0.4 or
@@ -34,7 +34,9 @@ What `Production` does with a release:
 - **Older builds:** once `X.Y.Z` is released, other builds made before its tag also carry `X.Y.Z` and cannot be
   promoted. Merge something, or run the plan again, to get a promotable build.
 - **If recording fails**, the deployment is marked failed but **the package is already published**. Fix the
-  cause and deploy the same release again, or run `./release.bash --commit <sha> --version <X.Y.Z>`.
+  cause and deploy the same release again, or run `./release.bash --commit <sha> --version <X.Y.Z>`; either
+  creates only what is missing. Redeploy only if no newer release has been promoted since, or `latest` moves
+  back.
 - A deployment runs the scripts bundled in its release, so a fix to `publish.mjs` reaches only later builds.
   `release.bash` is the exception: it always comes from `master`.
 - Candidates are public and permanent: an npm version cannot be reused.

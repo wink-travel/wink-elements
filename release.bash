@@ -15,7 +15,7 @@
 #
 # It tags <sha> with the version, creates the GitHub release, and opens a pull request from
 # release/<version> with package.json and CHANGELOG.md. It never pushes to master and never changes
-# your checkout. Running it again for a recorded release only creates a missing GitHub release.
+# your checkout. Running it again creates only what is missing: the GitHub release or the pull request.
 # Pushing a release tag needs the right to bypass the tag ruleset (organisation admin).
 #
 # Needs: git, gh, node, npm.
@@ -68,28 +68,99 @@ git fetch --quiet --tags origin
 SHA=$(git rev-parse --verify --quiet "${COMMIT}^{commit}") || die "commit '$COMMIT' is not in this repository."
 git merge-base --is-ancestor "$SHA" origin/master || die "commit $COMMIT is not on origin/master."
 
-# --- Already recorded? ---
+BRANCH="release/${VERSION}"
+TMP=$(mktemp -d)
+TREE="$TMP/tree"
+phase=checks
+
+finish() {
+  local code=$?
+  git worktree remove --force "$TREE" > /dev/null 2>&1 || true
+  rm -rf "$TMP"
+  [[ "$code" -ne 0 ]] || return 0
+  case "$phase" in
+    local)
+      git tag -d "$VERSION" > /dev/null 2>&1 || true
+      echo "RELEASE FAILED before anything was pushed." >&2
+      ;;
+    tagged) echo "RELEASE FAILED with tag $VERSION on origin. Run this again to finish it." >&2 ;;
+  esac
+}
+trap finish EXIT
+
+release_tags() { git tag --list --sort=-v:refname | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true; }
+
+write_entry() { # <previous>
+  node scripts/release-cli.mjs changelog "$VERSION" "$1" "$REPO_URL" "$SHA" > "$TMP/entry.md"
+}
+
+has_github_release() {
+  local view
+  view=$(gh release view "$VERSION" 2>&1) && return 0
+  [[ "$view" == *"release not found"* ]] || die "could not look up release $VERSION: $view"
+  return 1
+}
+
+# True when master's changelog has the version, or a pull request for it was ever opened.
+has_changelog_pr() {
+  local log count
+  log=$(git show origin/master:CHANGELOG.md)
+  grep -Eq "^## \[?${VERSION//./\\.}[] ]" <<< "$log" && return 0
+  count=$(gh pr list --head "$BRANCH" --state all --json number --jq length) ||
+    die "could not look up the changelog pull request."
+  [[ "$count" != 0 ]]
+}
+
+open_changelog_pr() {
+  local remote
+  remote=$(git ls-remote --heads origin "$BRANCH")
+  if [[ -z "$remote" ]]; then
+    git worktree add --quiet -B "$BRANCH" "$TREE" origin/master
+    (
+      cd "$TREE"
+      npm version "$VERSION" --no-git-tag-version --allow-same-version --ignore-scripts > /dev/null
+      { cat "$TMP/entry.md"; echo; cat CHANGELOG.md; } > "$TMP/CHANGELOG.md"
+      cp "$TMP/CHANGELOG.md" CHANGELOG.md
+      git add -u
+      git commit --quiet -m "chore(release): ${VERSION}"
+      git push --quiet -u origin "$BRANCH"
+    )
+  fi
+  gh pr create --base master --head "$BRANCH" --title "chore(release): ${VERSION}" \
+    --body "Changelog and version for release ${VERSION}, which is already tagged."
+}
+
+# --- Already tagged? Finish whatever is missing ---
 
 if tagged=$(git rev-parse --verify --quiet "refs/tags/${VERSION}^{commit}"); then
   [[ "$tagged" == "$SHA" ]] || die "tag $VERSION already exists on another commit (${tagged:0:10})."
-  if view=$(gh release view "$VERSION" 2>&1); then
+  PREVIOUS=$(release_tags | grep -A1 -Fx "$VERSION" | sed -n 2p)
+  missing_release=true
+  missing_pr=true
+  if has_github_release; then missing_release=false; fi
+  if has_changelog_pr; then missing_pr=false; fi
+  if [[ "$missing_release" == false && "$missing_pr" == false ]]; then
     echo "Release $VERSION is already recorded; nothing to do."
     exit 0
   fi
-  [[ "$view" == *"release not found"* ]] || die "could not look up release $VERSION: $view"
   if [[ "$DRY_RUN" == true ]]; then
-    echo "==> Dry run: would create the missing GitHub release $VERSION."
+    echo "==> Dry run: $VERSION is tagged; missing GitHub release: $missing_release, missing pull request: $missing_pr."
     exit 0
   fi
-  gh release create "$VERSION" --verify-tag --generate-notes
-  echo "==> Created the missing GitHub release $VERSION. Check that its changelog pull request exists."
+  write_entry "$PREVIOUS"
+  # No --latest: this may be an older release being repaired.
+  if [[ "$missing_release" == true ]]; then gh release create "$VERSION" -F "$TMP/entry.md" --verify-tag; fi
+  if [[ "$missing_pr" == true ]]; then open_changelog_pr; fi
+  echo "==> Release $VERSION is now recorded."
   exit 0
 fi
 
 # --- What would be recorded ---
 
-PREVIOUS=$(git tag --list --sort=-v:refname | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+PREVIOUS=$(release_tags | head -n 1)
 [[ -n "$PREVIOUS" ]] || die "no previous release tag found."
+highest=$(printf '%s\n%s\n' "$PREVIOUS" "$VERSION" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+[[ "$highest" == "$VERSION" ]] || die "version $VERSION is not higher than the last release, $PREVIOUS."
 if git merge-base --is-ancestor "$SHA" "$PREVIOUS"; then
   die "commit ${SHA:0:10} is already part of release $PREVIOUS."
 fi
@@ -112,45 +183,13 @@ fi
 
 # --- Record it ---
 
-BRANCH="release/${VERSION}"
-TMP=$(mktemp -d)
-TREE="$TMP/tree"
+write_entry "$PREVIOUS"
 phase=local
-
-finish() {
-  local code=$?
-  git worktree remove --force "$TREE" > /dev/null 2>&1 || true
-  rm -rf "$TMP"
-  [[ "$code" -ne 0 ]] || return 0
-  if [[ "$phase" == local ]]; then
-    git tag -d "$VERSION" > /dev/null 2>&1 || true
-    echo "RELEASE FAILED before anything was pushed." >&2
-  else
-    echo "RELEASE FAILED with tag $VERSION on origin. Run this again to create a missing GitHub release." >&2
-    echo "For the pull request, if $BRANCH is on origin: gh pr create --base master --head $BRANCH --fill" >&2
-    echo "If it is not, add the $VERSION entry to CHANGELOG.md and package.json in a pull request by hand." >&2
-  fi
-}
-trap finish EXIT
-
-node scripts/release-cli.mjs changelog "$VERSION" "$PREVIOUS" "$REPO_URL" "$SHA" > "$TMP/entry.md"
 git tag -a "$VERSION" -m "$VERSION" "$SHA"
 git push origin "refs/tags/${VERSION}"
 phase=tagged
 
 gh release create "$VERSION" -F "$TMP/entry.md" --verify-tag --latest
-
-git worktree add --quiet -B "$BRANCH" "$TREE" origin/master
-(
-  cd "$TREE"
-  npm version "$VERSION" --no-git-tag-version --allow-same-version --ignore-scripts > /dev/null
-  { cat "$TMP/entry.md"; echo; cat CHANGELOG.md; } > "$TMP/CHANGELOG.md"
-  cp "$TMP/CHANGELOG.md" CHANGELOG.md
-  git add -u
-  git commit --quiet -m "chore(release): ${VERSION}"
-  git push --quiet -u origin "$BRANCH"
-)
-gh pr create --base master --head "$BRANCH" --title "chore(release): ${VERSION}" \
-  --body "Changelog and version for release ${VERSION}, which is already tagged."
+open_changelog_pr
 
 echo "==> Release $VERSION recorded. Merge the pull request above."

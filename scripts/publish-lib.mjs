@@ -10,13 +10,22 @@ function isLower(a, b) {
 
 const result = (action, reason) => ({ action, reason });
 
+// The highest X.Y.Z among the registry's versions; candidates do not count.
+export function highestRelease(versions) {
+  return versions
+    .filter((version) => /^\d+\.\d+\.\d+$/.test(version))
+    .reduce((highest, version) => (isLower(highest, version) ? version : highest), '0.0.0');
+}
+
 // `published.integrity` is the registry's for `version`, null when that version does not exist.
 export function decidePublish({ environment, version, integrity, published }) {
   if (!version) return result('fail', 'nothing to release: no releasable commit since the last release');
   const production = environment === 'production';
   if (published.integrity === null) {
-    if (production && isLower(version, published.latest)) {
-      return result('fail', `${version} is lower than latest (${published.latest}); latest only moves back by redeploying a published release`);
+    // `highest`, not only `latest`: after a rollback, latest is below releases that already exist.
+    const newest = published.highest ?? published.latest;
+    if (production && isLower(version, newest)) {
+      return result('fail', `${version} is lower than ${newest}, already released; latest only moves back by redeploying a published release`);
     }
     return result('publish', `${version} is not on npm yet`);
   }

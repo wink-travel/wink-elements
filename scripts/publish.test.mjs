@@ -62,6 +62,11 @@ describe('publish.mjs', () => {
     expect(log).toContain('dist-tag add @wink-travel/elements@1.0.5 latest');
     expect(log).not.toMatch(/^publish/m);
   });
+  it('refuses a new release below one already published, even after a rollback', () => {
+    const { status, log } = deploy('production', { versions: ['1.0.4', '1.1.0'] });
+    expect(status).toBe(1);
+    expect(log).not.toMatch(/^publish/m);
+  });
   it('publishes the candidate as next on staging', () => {
     const { status, log } = deploy('staging');
     expect(status).toBe(0);

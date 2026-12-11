@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { decidePublish } from './publish-lib.mjs';
+import { decidePublish, highestRelease } from './publish-lib.mjs';
 
 const TARGETS = {
   staging: { versionKey: 'rcVersion', tarball: './rc.tgz', tag: 'next' },
@@ -16,10 +16,11 @@ const npm = (...args) => execFileSync('npm', args, { stdio: 'inherit' });
 
 function registryState(name, version) {
   const info = JSON.parse(view(name, 'versions', 'dist-tags', '--json'));
-  const exists = [info.versions].flat().includes(version);
+  const versions = [info.versions].flat();
+  const exists = versions.includes(version);
   const integrity = exists ? view(`${name}@${version}`, 'dist.integrity') : null;
   if (integrity === '') throw new Error(`npm returned no integrity for ${name}@${version}`);
-  return { integrity, latest: info['dist-tags'].latest };
+  return { integrity, latest: info['dist-tags'].latest, highest: highestRelease(versions) };
 }
 
 const [environment] = process.argv.slice(2);
