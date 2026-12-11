@@ -61,6 +61,17 @@ describe('load()', () => {
     expect(link.href).toBe('https://staging-elements.wink.travel/styles.css');
   });
 
+  it('does not duplicate resources the page already has', () => {
+    load({ clientId: 'first' });
+    _resetForTesting();
+    load({ clientId: 'second' });
+    expect(document.head.querySelectorAll('link[rel="stylesheet"]')).toHaveLength(1);
+    expect(document.body.querySelectorAll('script')).toHaveLength(1);
+    const loaders = document.body.querySelectorAll('wink-app-loader');
+    expect(loaders).toHaveLength(1);
+    expect(loaders[0].getAttribute('client-id')).toBe('first');
+  });
+
   it('is idempotent — calling load() twice only injects elements once', () => {
     load({ clientId: 'test-id' });
     load({ clientId: 'test-id' });
