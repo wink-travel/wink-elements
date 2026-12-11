@@ -62,8 +62,8 @@ npm i @wink-travel/elements@next
   export ran only `npm test`), checks the tag against `package.json`, and packs the tarball.
 - Deployment: the checkout, the git identity, the GitHub token and `npx semantic-release` are gone;
   it publishes the packed tarball instead. `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` and
-  `GITHUB_PRIVATE_ACCESS_KEY` are no longer used by this deployment and can be removed from the project. Delete `GITHUB_PRIVATE_ACCESS_KEY` and revoke that token on GitHub:
-  the old deployment printed it in clear text in its build log.
+  `GITHUB_PRIVATE_ACCESS_KEY` are no longer used by this deployment and can be removed from the project. Keep the global variable, since renamed
+  `GITHUB_PRIVATE_ACCESS_KEY_SECRET`: other repositories use it. The old deployment printed its token in clear text in its build log, so replace that token on GitHub.
 
 ## Secrets are not in these files
 
