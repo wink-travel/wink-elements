@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildVersions,
   latestReleaseTag,
   nextBump,
   nextVersion,
   parseCommit,
-  rcVersion,
   renderChangelogEntry,
 } from './release-lib.mjs';
 
@@ -105,14 +105,20 @@ describe('latestReleaseTag', () => {
   });
 });
 
-describe('rcVersion', () => {
-  it('uses the bump from releasable commits', () => {
-    expect(rcVersion('1.0.3', [commit('feat: a')], '12')).toBe('1.1.0-rc.12');
+describe('buildVersions', () => {
+  it('counts from the tag and uses the bump of the commits', () => {
+    expect(buildVersions('1.0.4', [commit('feat: a')], '12')).toEqual({ rcVersion: '1.1.0-rc.12', version: '1.1.0' });
   });
-  it('falls back to a patch bump when nothing is releasable', () => {
-    expect(rcVersion('1.0.3', [commit('docs: a')], '7')).toBe('1.0.4-rc.7');
+  it('accepts a v-prefixed tag', () => {
+    expect(buildVersions('v1.0.3', [commit('fix: a')], '2').version).toBe('1.0.4');
+  });
+  it('has a patch candidate and no release when nothing is releasable', () => {
+    expect(buildVersions('1.0.4', [commit('docs: a')], '7')).toEqual({ rcVersion: '1.0.5-rc.7', version: null });
+  });
+  it('requires a release tag', () => {
+    expect(() => buildVersions('', [], '1')).toThrow(/semver/);
   });
   it('requires a numeric build number', () => {
-    expect(() => rcVersion('1.0.3', [], 'x')).toThrow(/build number/);
+    expect(() => buildVersions('1.0.4', [], 'x')).toThrow(/build number/);
   });
 });
