@@ -203,9 +203,6 @@ Production:
         unset NPM_CONFIG_USERCONFIG bamboo_NPM_TOKEN
         GH_TOKEN="${bamboo_GITHUB_PRIVATE_ACCESS_KEY_SECRET:-}" /bin/bash recordRelease.bash
       description: Publish to npmjs.com as latest and record the release
-  # The agent that has gh, as for supplier-gateway.
-  requirements:
-  - build.environment: staging
   notifications:
   - events:
     - deployment-failed

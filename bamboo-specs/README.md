@@ -47,7 +47,7 @@ What `Production` does with a release:
 | --- | --- |
 | `NPM_TOKEN` | variable on "Elements Delivery" (publish scope for `@wink-travel/elements`) |
 | `GITHUB_PRIVATE_ACCESS_KEY_SECRET` | contents and pull requests write on this repository, owned by an organisation admin (only admins may create release tags) |
-| `node`, `npm`, `git`, `gh` | on the agent; `Production` requires `build.environment: staging`, the one with `gh` |
+| `node`, `npm`, `git`, `gh` | on every agent: no job or environment names a requirement |
 
 Secrets are read from the environment (`$bamboo_NAME`), never inline: Bamboo prints `${bamboo.X}`
 substitutions in the build log. If a publish fails with `401` / `EINVALIDNPMTOKEN`, the npm token is expired
