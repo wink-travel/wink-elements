@@ -181,21 +181,12 @@ src/
 
 ## Releasing
 
-Trunk-based: **`master`** is the only long-lived branch. Every PR targets it, and GitHub Actions checks every PR and every merge. A release is a **tag on `master`**; pushing the tag makes Bamboo build the package and publish it to npm.
+Trunk-based: **`master`** is the only long-lived branch. Every PR targets it, and GitHub Actions checks every PR and every merge.
 
-```bash
-git checkout master && git pull
+Bamboo builds each merge once and publishes it as a release candidate (`npm i @wink-travel/elements@next`). To release, deploy that same build to `Production` in Bamboo. That publishes it as `latest`, tags the commit, creates the GitHub release and opens a changelog pull request to merge.
 
-# Show the next version and what would happen; changes nothing
-./release.bash --dry-run
+The version comes from the Conventional Commits since the last release: `feat` is a minor bump, `fix`/`perf`/`revert` a patch, a `!` or `BREAKING CHANGE:` a major.
 
-# Release
-./release.bash
-```
-
-`release.bash` works out the next version from the Conventional Commits since the last release (`feat` is a minor bump, `fix`/`perf`/`revert` a patch, a `!` or `BREAKING CHANGE:` a major), bumps `package.json`, adds the `CHANGELOG.md` entry, commits, tags with the bare version (for example `1.0.4`), pushes the commit and the tag together, and creates the GitHub release. Publishing can take a few minutes to start, because Bamboo polls for new tags.
-
-- **Never push a bare-semver tag by hand.** A tag on `master` publishes to npm. Use `./release.bash`.
-- **Release candidates:** every merge to `master` publishes `X.Y.Z-rc.N` to npm under the `next` tag. Try it with `npm i @wink-travel/elements@next`; `latest` only moves on a release.
+- **Never push a bare-semver tag by hand.** Versions are counted from these tags.
 - **Hotfixes** go forward on `master` and ship as a new patch release.
-- The Bamboo plan and deployment are defined in [`bamboo-specs/bamboo.yml`](./bamboo-specs/bamboo.yml); see [`bamboo-specs/README.md`](./bamboo-specs/README.md).
+- Details, including rollback, are in [`bamboo-specs/README.md`](./bamboo-specs/README.md).
