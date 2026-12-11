@@ -10,7 +10,7 @@ holds four YAML documents: the plan, its permissions, the deployment, and its pe
 
 ## Flow
 
-1. A merge to `master` starts `IN-EL` (polling): typecheck, test, one `npm run build`, then
+1. A merge to `master` starts `IN-EL` (polling): typecheck, lint, tests with coverage, one `npm run build`, then
    `scripts/pack.mjs` packs that `dist/` as `X.Y.Z-rc.<build number>` and as `X.Y.Z`, and fails unless the two
    differ only in the version. `X.Y.Z` counts from the latest release tag.
 2. `Staging` deploys automatically: the candidate goes to npm as `next`

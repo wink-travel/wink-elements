@@ -58,9 +58,8 @@ Default Job:
         set -euo pipefail
 
         npm run typecheck
-        # Lint and coverage are left out: the repo has no eslint config and loader.ts is under the
-        # coverage threshold, so both fail today.
-        npm test
+        npm run lint
+        npm run test:coverage
         npm run build
 
         # The version needs the commit history and the release tags.
