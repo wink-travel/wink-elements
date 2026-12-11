@@ -10,15 +10,15 @@ Trunk-based development: `master` is the only long-lived branch.
 - **Pull requests**: always target `master`. Never commit or push directly to it.
 - **Commits**: Conventional Commits, lowercase subject (commitlint runs in a Husky hook). The type
   decides the release version: `feat` minor, `fix`/`perf`/`revert` patch, `!` or `BREAKING CHANGE:` major.
-- **Release**: a release is a tag on `master`. Run `./release.bash` from `master` (`--dry-run` first). It
-  bumps `package.json`, writes the `CHANGELOG.md` entry, commits, tags, pushes the commit and the tag
-  together, and creates the GitHub release. Bamboo builds the tag and publishes to npm. See
+- **Release**: build once, promote. Plan `IN-EL` builds every merge to `master` once; releasing is
+  deploying that Bamboo release to `Production` of "Elements Delivery" by hand. That publishes to npm as
+  `latest`, then tags the commit, creates the GitHub release and opens a changelog pull request. See
   [bamboo-specs/README.md](./bamboo-specs/README.md).
-- **Release candidates**: every merge to `master` publishes `X.Y.Z-rc.N` to npm as `next` (Bamboo plan
-  `WS-EL`, no git tag). `latest` only moves on a release.
-- **Hotfixes**: fix forward on `master` and release a new patch version.
-- **IMPORTANT**: never push a bare-semver tag (`MAJOR.MINOR.PATCH`) by hand: a tag on `master` publishes
-  to npm. Use `./release.bash`.
+- **Release candidates**: every merge to `master` publishes `X.Y.Z-rc.N` to npm as `next` (no git tag).
+  `latest` only moves on a `Production` deployment.
+- **Hotfixes**: fix forward on `master` and promote the new build.
+- **IMPORTANT**: never push a bare-semver tag (`MAJOR.MINOR.PATCH`) by hand: versions are counted from these
+  tags. `./release.bash` only records a release that is already on npm.
 - **Claude settings**: commit `.claude/` settings files as part of PRs, except `settings.local.json`.
 
 ## Verifying a change

@@ -1,32 +1,23 @@
-# Bamboo YAML Specs for @wink-travel/elements: staging plan WS-EL (release candidates published as
-# `next`) and production plan WP-EL (release tags published as `latest`), each with a deployment.
+# Bamboo Specs for @wink-travel/elements (YAML Specs v2, multi-document). Plan IN-EL builds each master
+# commit once; the "Elements Delivery" deployment publishes that build to npm as `next` (Staging,
+# automatic) and later, by hand, as `latest` (Production). See bamboo-specs/README.md before scanning.
 #
-# Bamboo only detects a file named bamboo.yml directly in bamboo-specs/ and offers no custom path,
-# so everything lives in this one multi-document file. Read bamboo-specs/README.md before enabling
-# Repository Stored Specs.
-
-# ======================== STAGING (WS) ========================
-# ---- Build plan ----
-# Polls master: every merge builds a release candidate, X.Y.Z-rc.<build number>, where X.Y.Z is the
-# version release.bash would pick next. The deployment below publishes it to npm under the `next`
-# dist-tag, so `npm i @wink-travel/elements@next` gets it and `latest` is never touched. No git tag
-# and no commit: the version is set in the build only, and a tag would match the "Protect release
-# tags" ruleset and start the production plan (its filter would not match an -rc tag, but the ruleset would block the push).
+# Bamboo only detects a file named bamboo.yml directly in bamboo-specs/, so everything lives here.
 ---
 version: 2
 plan:
-  project-key: WS
+  project-key: IN
   key: EL
   name: Elements
   enabled: true
   rerunnable: true
-  description: Builds a release candidate of the Web Component loader from every merge to master
+  description: Tests and builds each master commit once, packed as a release candidate and as a release
 stages:
-  - Default Stage:
-      manual: false
-      final: false
-      jobs:
-        - Default Job
+- Default Stage:
+    manual: false
+    final: false
+    jobs:
+    - Default Job
 Default Job:
   key: JOB1
   other:
@@ -36,62 +27,75 @@ Default Job:
         auto: {}
         buildHangingConfig.enabled: 'false'
   tasks:
-    - checkout:
-        force-clean-build: false
-        description: Checkout Default Repository
-    - any-task:
-        plugin-key: com.atlassian.bamboo.plugins.bamboo-nodejs-plugin:task.builder.npm
-        configuration:
-          isolatedCache: 'false'
-          runtime: Node.js
-          command: ci
-        description: Install
-    - script:
-        interpreter: SHELL
-        scripts:
-          - |-
-            set -euo pipefail
+  - checkout:
+      force-clean-build: true
+      description: Checkout Default Repository
+  - script:
+      interpreter: SHELL
+      scripts:
+      - |
+        #!/usr/bin/env bash
+        set -euo pipefail
+        # Anything built here can be promoted to `latest`, so only master is built. A plan branch (or a
+        # build that cannot tell its branch) fails before any repo code runs.
+        if [ "${bamboo_planRepository_branchName:-}" != master ]; then
+          echo "FAIL: only master is built; this build is on '${bamboo_planRepository_branchName:-<unknown>}'." >&2
+          exit 1
+        fi
+      description: Only master
+  - any-task:
+      plugin-key: com.atlassian.bamboo.plugins.bamboo-nodejs-plugin:task.builder.npm
+      configuration:
+        isolatedCache: 'false'
+        runtime: Node.js
+        command: ci
+      description: Install
+  - script:
+      interpreter: SHELL
+      scripts:
+      - |
+        #!/usr/bin/env bash
+        set -euo pipefail
 
-            npm run typecheck
-            # Lint and coverage are left out for the same reasons as in the production plan.
-            npm test
-            npm run build
+        npm run typecheck
+        # Lint and coverage are left out: the repo has no eslint config and loader.ts is under the
+        # coverage threshold, so both fail today.
+        npm test
+        npm run build
 
-            # The version needs the commit history and the release tags.
-            if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
-              git fetch --quiet --unshallow https://github.com/wink-travel/wink-elements.git master
-            fi
-            git fetch --quiet --tags https://github.com/wink-travel/wink-elements.git
+        # The version needs the commit history and the release tags.
+        if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+          git fetch --quiet --unshallow https://github.com/wink-travel/wink-elements.git master
+        fi
+        git fetch --quiet --tags https://github.com/wink-travel/wink-elements.git
 
-            rc=$(node scripts/release-cli.mjs rc-version "${bamboo.buildNumber}")
-            echo "Release candidate: $rc"
-            npm version "$rc" --no-git-tag-version
-            npm pack
-        description: Verify, version as a release candidate and pack
+        node scripts/pack.mjs "${bamboo.buildNumber}"
+      description: Verify, build once and pack
   artifacts:
-    - name: npm package
-      pattern: '*.tgz'
-      shared: true
-      required: true
+  - name: delivery-bundle
+    location: target/delivery
+    pattern: 'delivery-bundle.tgz'
+    shared: true
+    required: true
   artifact-subscriptions: []
 repositories:
-  - wink-elements:
-      scope: global
+- wink-elements:
+    scope: global
 triggers:
-  - polling:
-      period: '180'
+- polling:
+    period: '180'
 branches:
   create: manually
   delete: never
   link-to-jira: true
 notifications:
-  - events:
-      - plan-failed
-    recipients:
-      - emails:
-          - ankush@unicornh.com
-      - emails:
-          - bjorn+bamboo@wink.travel
+- events:
+  - plan-failed
+  recipients:
+  - emails:
+    - ankush@unicornh.com
+  - emails:
+    - bjorn+bamboo@wink.travel
 labels: []
 dependencies:
   require-all-stages-passing: false
@@ -105,305 +109,145 @@ other:
 ---
 version: 2
 plan:
-  key: WS-EL
+  key: IN-EL
 plan-permissions:
-  - users:
-      - admin
-    permissions:
-      - view
-      - edit
-      - build
-      - clone
-      - admin
-      - view-configuration
-      - create-plan-branch
-  - roles:
-      - logged-in
-      - anonymous
-    permissions:
-      - view
-...
-
-# ---- Deployment: publish the release candidate to npmjs.com as `next` ----
+- users:
+  - admin
+  permissions:
+  - view
+  - edit
+  - build
+  - clone
+  - admin
+  - view-configuration
+  - create-plan-branch
+- roles:
+  - logged-in
+  permissions:
+  - view
 ---
 version: 2
+# One release of an IN-EL build goes to Staging automatically and to Production by hand, at any later
+# time. Each deployment runs the scripts bundled in THAT release, not the ones on master.
 deployment:
-  name: Staging Elements
-  source-plan: WS-EL
-  description: Publishes release candidates to npmjs.com under the next dist-tag
+  name: Elements Delivery
+  source-plan: IN-EL
+  description: Publishes one build to npmjs.com, first as next and then as latest
 release-naming:
-  next-version-name: rc-1
-  applies-to-branches: false
-  auto-increment: true
-  auto-increment-variables: []
+  next-version-name: release-${bamboo.buildNumber}
 environments:
-  - Staging
+- Staging
+- Production
 Staging:
-  description: Publishes the release candidate to npmjs.com as next
+  description: Publishes the release candidate as next
   triggers:
-    - build-success:
-        description: Successful build
+  - build-success
   tasks:
-    - clean
-    - artifact-download:
-        artifacts:
-          - destination: .
-            name: npm package
-        description: Get the package
-    - script:
-        interpreter: SHELL
-        scripts:
-          - |-
-            set -euo pipefail
+  - clean
+  # Bare form: downloads the one shared artifact of IN-EL, delivery-bundle.tgz.
+  - artifact-download
+  - script:
+      interpreter: SHELL
+      scripts:
+      - |
+        #!/usr/bin/env bash
+        set -euo pipefail
+        # Non-login shell: gh lives in Homebrew. Appended, so node and npm stay the same.
+        export PATH="$PATH:/opt/homebrew/bin"
+        tar -xzf delivery-bundle.tgz
 
-            # See the production deployment: the token is read from the environment so it stays out
-            # of the build log, and goes in a per-run file that is removed when the script ends.
-            export NPM_CONFIG_USERCONFIG="$PWD/.npmrc"
-            trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
-            ( umask 077; echo "//registry.npmjs.org/:_authToken=${bamboo_NPM_TOKEN:?NPM_TOKEN is not set}" > "$NPM_CONFIG_USERCONFIG" )
+        # NPM_TOKEN comes from the environment so it stays out of the build log (an inline
+        # ${bamboo.X} is printed in clear text), and goes in a per-run file that is removed afterwards.
+        export NPM_CONFIG_USERCONFIG="$PWD/.npmrc"
+        trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
+        ( umask 077; echo "//registry.npmjs.org/:_authToken=${bamboo_NPM_TOKEN:?NPM_TOKEN is not set}" > "$NPM_CONFIG_USERCONFIG" )
 
-            # --tag next: publishing a prerelease version without a tag is refused, and it must never
-            # become `latest`.
-            npm publish ./*.tgz --access public --tag next
-        description: Publish to npmjs.com as next
-  final-tasks: []
-  variables: {}
-  requirements: []
-  notifications: []
----
-version: 2
-deployment:
-  name: Staging Elements
-deployment-permissions:
-  - users:
-      - admin
-    permissions:
-      - view
-      - edit
-      - clone
-      - admin
-      - view-configuration
-      - approve-release
-      - create-release
-environment-permissions:
-  - Staging:
-      - users:
-          - admin
-        permissions:
-          - view
-          - edit
-          - deploy
-          - view-configuration
-...
-
-# ======================== PRODUCTION (WP) ========================
-# ---- Build plan ----
-# Builds a release tag, never a merge to master: release.bash pushes a bare-semver tag (1.0.4) and the
-# `tag:` trigger below starts the plan. The old polling trigger is gone on purpose, since in
-# trunk-based development every merge lands on master and GitHub Actions (ci.yml) already checks it.
-#
-# `tag:` with `filter:` (a regex on the tag name) is not in the published YAML reference, but Bamboo
-# 12.1.3's validator accepts it and a scan applies it (verified for monorepo-typescript). Keep the
-# filter anchored: it must not match the older v-prefixed tags (v1.0.3) or pre-release tags.
----
-version: 2
-plan:
-  project-key: WP
-  key: EL
-  name: Elements
-  enabled: true
-  rerunnable: true
-  description: Builds and packs the Web Component loader from a release tag
-stages:
-  - Default Stage:
-      manual: false
-      final: false
-      jobs:
-        - Default Job
-Default Job:
-  key: JOB1
-  other:
-    clean-working-dir: true
-    all-other-apps:
-      custom:
-        auto: {}
-        buildHangingConfig.enabled: 'false'
-  tasks:
-    - checkout:
-        force-clean-build: false
-        description: Checkout Default Repository
-    - script:
-        interpreter: SHELL
-        scripts:
-          - |-
-            set -euo pipefail
-
-            # Runs before `npm ci` so no repo code executes until the tag is vetted.
-            # The tag must be the version in package.json: release.bash writes both in one commit,
-            # so a mismatch means the tag was pushed by hand or on the wrong commit.
-            tag=$(git describe --tags --exact-match)
-            version=$(node -p "require('./package.json').version")
-            if [ "$tag" != "$version" ]; then
-              echo "ERROR: tag '$tag' does not match package.json version '$version'" >&2
-              exit 1
-            fi
-
-            # The tagged commit must be on master: a tag pushed from an unreviewed branch must not ship.
-            # Fetch from a fixed URL, not the working copy's `origin`, which the checkout controls.
-            git fetch --quiet https://github.com/wink-travel/wink-elements.git master
-            if ! git merge-base --is-ancestor "$tag" FETCH_HEAD; then
-              echo "ERROR: tag '$tag' is not on origin/master" >&2
-              exit 1
-            fi
-        description: Verify the release tag
-    - any-task:
-        plugin-key: com.atlassian.bamboo.plugins.bamboo-nodejs-plugin:task.builder.npm
-        configuration:
-          isolatedCache: 'false'
-          runtime: Node.js
-          command: ci
-        description: Install
-    - script:
-        interpreter: SHELL
-        scripts:
-          - |-
-            set -euo pipefail
-
-            npm run typecheck
-            # Lint is left out until the repo has an eslint config: `npm run lint` fails today.
-            # Plain `npm test`, as before: `npm run test:coverage` fails today (loader.ts branch
-            # coverage 72.7% < 80%), which would block every release.
-            npm test
-            npm run build
-            npm pack
-        description: Verify, build and pack
-  artifacts:
-    - name: npm package
-      pattern: '*.tgz'
-      shared: true
-      required: true
-  artifact-subscriptions: []
-repositories:
-  - wink-elements:
-      scope: global
-triggers:
-  - tag:
-      filter: '^\d+\.\d+\.\d+$'
-branches:
-  create: manually
-  delete: never
-  link-to-jira: true
-notifications:
+        node publish.mjs staging
+      description: Publish to npmjs.com as next
+  notifications:
   - events:
-      - plan-failed
+    - deployment-failed
     recipients:
-      - emails:
-          - ankush@unicornh.com
-      - emails:
-          - bjorn+bamboo@wink.travel
-labels: []
-dependencies:
-  require-all-stages-passing: false
-  enabled-for-branches: true
-  block-strategy: none
-  plans: []
-other:
-  concurrent-build-plugin:
-    number-of-concurrent-builds: system-default
-    execution-strategy: block-triggering
----
-version: 2
-plan:
-  key: WP-EL
-plan-permissions:
-  - users:
-      - admin
-    permissions:
-      - view
-      - edit
-      - build
-      - clone
-      - admin
-      - view-configuration
-      - create-plan-branch
-  - roles:
-      - logged-in
-      - anonymous
-    permissions:
-      - view
-...
-
-# ---- Deployment: publish to npmjs.com ----
-# Publishes the tarball the plan packed from the tagged commit. It does not check out the repository:
-# a checkout would give the tip of master, not the commit the tag points at.
----
-version: 2
-deployment:
-  name: Elements
-  source-plan: WP-EL
-  description: Makes a release to npmjs.com
-release-naming:
-  next-version-name: release-244
-  applies-to-branches: false
-  auto-increment: true
-  auto-increment-variables: []
-environments:
-  - Production
+    - emails:
+      - ankush@unicornh.com
+    - emails:
+      - bjorn+bamboo@wink.travel
 Production:
-  description: Publishes the package to npmjs.com
-  triggers:
-    - build-success:
-        description: Successful build
+  # Promotion is manual: deploy the release from the Bamboo UI. No `triggers` key means no trigger.
+  # Do not add one.
+  description: Publishes the release as latest and records it on GitHub
   tasks:
-    - clean
-    - artifact-download:
-        artifacts:
-          - destination: .
-            name: npm package
-        description: Get the package
-    - script:
-        interpreter: SHELL
-        scripts:
-          - |-
-            set -euo pipefail
+  - clean
+  # Bare form: downloads the one shared artifact of IN-EL, delivery-bundle.tgz.
+  - artifact-download
+  - script:
+      interpreter: SHELL
+      scripts:
+      - |
+        #!/usr/bin/env bash
+        set -euo pipefail
+        # Non-login shell: gh lives in Homebrew. Appended, so node and npm stay the same.
+        export PATH="$PATH:/opt/homebrew/bin"
+        tar -xzf delivery-bundle.tgz
 
-            # npm auth: Bamboo exports the plan variable NPM_TOKEN as $bamboo_NPM_TOKEN. Read it from the
-            # environment: an inline ${bamboo.NPM_TOKEN} is substituted into the script and printed in
-            # the build log in clear text. The
-            # token goes in a per-run file in the working directory, not ~/.npmrc on the shared
-            # agent, and is removed when the script ends.
-            export NPM_CONFIG_USERCONFIG="$PWD/.npmrc"
-            trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
-            ( umask 077; echo "//registry.npmjs.org/:_authToken=${bamboo_NPM_TOKEN:?NPM_TOKEN is not set}" > "$NPM_CONFIG_USERCONFIG" )
+        # NPM_TOKEN comes from the environment so it stays out of the build log (an inline
+        # ${bamboo.X} is printed in clear text), and goes in a per-run file that is removed afterwards.
+        export NPM_CONFIG_USERCONFIG="$PWD/.npmrc"
+        trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
+        ( umask 077; echo "//registry.npmjs.org/:_authToken=${bamboo_NPM_TOKEN:?NPM_TOKEN is not set}" > "$NPM_CONFIG_USERCONFIG" )
 
-            npm publish ./*.tgz --access public
-        description: Release to npmjs.com
-  final-tasks: []
-  variables: {}
-  requirements: []
-  notifications: []
+        node publish.mjs production
+
+        # The token is not needed, or wanted, while release.bash from master runs.
+        rm -f "$NPM_CONFIG_USERCONFIG"
+        unset NPM_CONFIG_USERCONFIG bamboo_NPM_TOKEN
+        GH_TOKEN="${bamboo_GITHUB_PRIVATE_ACCESS_KEY_SECRET:-}" /bin/bash recordRelease.bash
+      description: Publish to npmjs.com as latest and record the release
+  # The agent that has gh, as for supplier-gateway.
+  requirements:
+  - build.environment: staging
+  notifications:
+  - events:
+    - deployment-failed
+    recipients:
+    - emails:
+      - ankush@unicornh.com
+    - emails:
+      - bjorn+bamboo@wink.travel
 ---
 version: 2
 deployment:
-  name: Elements
+  name: Elements Delivery
 deployment-permissions:
-  - users:
-      - admin
-    permissions:
-      - view
-      - edit
-      - clone
-      - admin
-      - view-configuration
-      - approve-release
-      - create-release
+- users:
+  - admin
+  permissions:
+  - view
+  - edit
+- roles:
+  - logged-in
+  permissions:
+  - view
 environment-permissions:
-  - Production:
-      - users:
-          - admin
-        permissions:
-          - view
-          - edit
-          - deploy
-          - view-configuration
-...
+- Staging:
+  - users:
+    - admin
+    permissions:
+    - view
+    - edit
+    - deploy
+  - roles:
+    - logged-in
+    permissions:
+    - view
+- Production:
+  - users:
+    - admin
+    permissions:
+    - view
+    - edit
+    - deploy
+  - roles:
+    - logged-in
+    permissions:
+    - view

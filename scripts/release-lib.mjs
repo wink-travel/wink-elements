@@ -85,9 +85,12 @@ export function latestReleaseTag(tags) {
   return highest(tags, /^\d+\.\d+\.\d+$/) || highest(tags, /^v\d+\.\d+\.\d+$/);
 }
 
-// A release-candidate version for staging: the version the next release would have, plus -rc.<build>.
-// Without releasable commits it still bumps the patch, so the candidate sorts above the last release.
-export function rcVersion(current, commits, buildNumber) {
+// The versions one build is packed as, counted from the latest release tag rather than package.json,
+// which lags until the changelog pull request is merged. `version` is null when nothing is releasable;
+// the candidate then bumps the patch, so it still sorts above the last release.
+export function buildVersions(latestTag, commits, buildNumber) {
   if (!/^\d+$/.test(buildNumber)) throw new Error(`"${buildNumber}" is not a numeric build number`);
-  return `${nextVersion(current, nextBump(commits) ?? 'patch')}-rc.${buildNumber}`;
+  const bump = nextBump(commits);
+  const next = nextVersion(latestTag.replace(/^v/, ''), bump ?? 'patch');
+  return { rcVersion: `${next}-rc.${buildNumber}`, version: bump ? next : null };
 }
