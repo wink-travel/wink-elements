@@ -51,7 +51,7 @@ Plan `IN-ELPR` tests a pull request that is ready for review, in a container. Se
 
 | Needed | Where |
 | --- | --- |
-| `NPM_TOKEN` | variable on "Elements Delivery" (publish scope for `@wink-travel/elements`) |
+| `NPM_TOKEN_SECRET` | variable on "Elements Delivery" (publish scope for `@wink-travel/elements`) |
 | `GITHUB_PRIVATE_ACCESS_KEY_SECRET` | contents and pull requests write on this repository, owned by an organisation admin (only admins may create release tags) |
 | `node`, `npm`, `git`, `gh` | on every agent: no job or environment names a requirement |
 
@@ -66,7 +66,7 @@ or revoked: create a new granular token, update the variable and redeploy.
 2. Create Bamboo project `IN` (Integrations), and allow the `wink-elements` linked repository to publish
    specs into it.
 3. Merge, then scan the specs.
-4. Set `NPM_TOKEN` on "Elements Delivery". Check `GITHUB_PRIVATE_ACCESS_KEY_SECRET` can write contents and
+4. Set `NPM_TOKEN_SECRET` on "Elements Delivery". Check `GITHUB_PRIVATE_ACCESS_KEY_SECRET` can write contents and
    pull requests on this repository and belongs to an organisation admin. Check `gh` is on the agent.
 5. After the first promotion, delete the old plans and deployment projects in the UI.
 

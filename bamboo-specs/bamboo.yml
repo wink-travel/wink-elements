@@ -155,11 +155,11 @@ Staging:
         export PATH="$PATH:/opt/homebrew/bin"
         tar -xzf delivery-bundle.tgz
 
-        # NPM_TOKEN comes from the environment so it stays out of the build log (an inline
+        # NPM_TOKEN_SECRET comes from the environment so it stays out of the build log (an inline
         # ${bamboo.X} is printed in clear text), and goes in a per-run file that is removed afterwards.
         export NPM_CONFIG_USERCONFIG="$PWD/.npmrc"
         trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
-        ( umask 077; echo "//registry.npmjs.org/:_authToken=${bamboo_NPM_TOKEN:?NPM_TOKEN is not set}" > "$NPM_CONFIG_USERCONFIG" )
+        ( umask 077; echo "//registry.npmjs.org/:_authToken=${bamboo_NPM_TOKEN_SECRET:?NPM_TOKEN_SECRET is not set}" > "$NPM_CONFIG_USERCONFIG" )
 
         node publish.mjs staging
       description: Publish to npmjs.com as next
@@ -189,17 +189,17 @@ Production:
         export PATH="$PATH:/opt/homebrew/bin"
         tar -xzf delivery-bundle.tgz
 
-        # NPM_TOKEN comes from the environment so it stays out of the build log (an inline
+        # NPM_TOKEN_SECRET comes from the environment so it stays out of the build log (an inline
         # ${bamboo.X} is printed in clear text), and goes in a per-run file that is removed afterwards.
         export NPM_CONFIG_USERCONFIG="$PWD/.npmrc"
         trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
-        ( umask 077; echo "//registry.npmjs.org/:_authToken=${bamboo_NPM_TOKEN:?NPM_TOKEN is not set}" > "$NPM_CONFIG_USERCONFIG" )
+        ( umask 077; echo "//registry.npmjs.org/:_authToken=${bamboo_NPM_TOKEN_SECRET:?NPM_TOKEN_SECRET is not set}" > "$NPM_CONFIG_USERCONFIG" )
 
         node publish.mjs production
 
         # The token is not needed, or wanted, while release.bash from master runs.
         rm -f "$NPM_CONFIG_USERCONFIG"
-        unset NPM_CONFIG_USERCONFIG bamboo_NPM_TOKEN
+        unset NPM_CONFIG_USERCONFIG bamboo_NPM_TOKEN_SECRET
         GH_TOKEN="${bamboo_GITHUB_PRIVATE_ACCESS_KEY_SECRET:-}" /bin/bash recordRelease.bash
       description: Publish to npmjs.com as latest and record the release
   notifications:
