@@ -6,7 +6,8 @@ approach as `supplier-gateway`; the design is in
 [docs/superpowers/specs](../docs/superpowers/specs/2026-12-11-build-once-promote-design.md).
 
 [`bamboo.yml`](./bamboo.yml) is the only spec file: Bamboo reads a root `bamboo.yml` in `bamboo-specs/`. It
-holds four YAML documents: the plan, its permissions, the deployment, and its permissions.
+holds six YAML documents: the plan, its permissions, the deployment, its permissions, and the pull request plan and
+its permissions.
 
 ## Flow
 
@@ -40,6 +41,11 @@ What `Production` does with a release:
 - A deployment runs the scripts bundled in its release, so a fix to `publish.mjs` reaches only later builds.
   `release.bash` is the exception: it always comes from `master`.
 - Candidates are public and permanent: an npm version cannot be reused.
+
+## Pull requests
+
+Plan `IN-ELPR` tests a pull request that is ready for review, in a container. See
+[`ci/pull-request`](../ci/pull-request/README.md).
 
 ## Secrets and agent
 
